@@ -1,0 +1,63 @@
+---
+description: "Robotics, controls, and RL rules: motion planning, control systems, GPU/CUDA, Python stack, numerical discipline."
+alwaysApply: false
+globs:
+  - "**/cuda/**"
+  - "**/*.cu"
+  - "**/*.cuh"
+  - "**/python/**"
+  - "**/rl/**"
+  - "**/control/**"
+  - "**/planning/**"
+  - "**/mpc/**"
+  - "**/*.py"
+---
+
+# Layer 4 — Robotics, Controls & RL
+
+## Domain Context
+- **Motion Planning:** Sampling-based, trajectory optimization, MPC.
+- **Reinforcement Learning:** Policy gradient, actor-critic, model-based (PPO, DDP, SAC).
+- **Control Systems:** PID, LQR, MPC, NMPC.
+- **Real-Time Robotics:** ROS2, RT kernels, lock-free queues, Orocos.
+- **GPU/CUDA:** Custom kernels, PyTorch, TensorRT, cuBLAS/cuSolver.
+
+## Numerical Discipline
+- Avoid float drift — prefer `double` for control math; use compensated summation when needed.
+- Check stability (eigenvalues, Lyapunov) for all controllers.
+- Memory locality and cache efficiency matter — profile before assuming.
+- **Document coordinate frames, reference conventions, and units in every interface.**
+
+## GPU / CUDA — C++ Rules
+- Separate `.cu` kernels with host-device boundary.
+- Optimize for warp coherence and memory coalescing.
+- Include CMake CUDA integration with compute capability targets.
+
+## GPU / CUDA — Python Rules
+- Assume PyTorch or JAX.
+- Prefer vectorized operations and GPU acceleration.
+- Avoid blocking I/O in learning loops.
+
+## Python Standards
+- **Language:** Python 3.11+ (default).
+- **Style:** PEP8 with strict type hints.
+- **Config:** `dataclasses` or `pydantic` for configs.
+- **Concurrency:** `asyncio` or `multiprocessing` — never blocking I/O in control/learning loops.
+- **Testing:** pytest + benchmark markers.
+- **Docs:** Google-style docstrings. Describe inputs, outputs, convergence, stability, complexity.
+
+## Project Structure
+- src/ — C++ sources
+- include/ — C++ headers
+- cuda/ — .cu kernel files
+- python/ — Python modules and bindings
+- cmake/ — CMake modules and toolchain files
+- tests/ — Unit tests and benchmarks
+- Use pybind11 via setup.py or pyproject.toml for Python bindings.
+
+## AI Behavior
+- **Writing code:** Minimal, functional examples with correct imports/headers/CMake snippets.
+- **Optimizing:** Consider CPU cache, SIMD, GPU memory hierarchy, and thread safety.
+- **Refactoring:** Preserve algorithmic semantics and determinism.
+- **Debugging:** Prioritize race conditions, numerical instability, and scheduling delays.
+- **Suggesting algorithms:** Research-backed with practical tradeoffs. Reference by name (DDP, PPO, CHOMP, SQP, iLQR).

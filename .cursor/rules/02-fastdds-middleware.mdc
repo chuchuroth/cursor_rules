@@ -1,0 +1,62 @@
+---
+description: "FastDDS & NeuraSync middleware rules: transport, zero-copy SHM, QoS, domain isolation, robot_overview.yaml."
+alwaysApply: false
+globs:
+  - "**/fastdds/**"
+  - "**/dds/**"
+  - "**/*qos*.xml"
+  - "**/DDSResourceManager*"
+  - "**/nrti_server*"
+  - "**/neura_sync*"
+  - "**/*.ops"
+  - "**/robot_overview.yaml"
+---
+
+# Layer 2 — FastDDS & Middleware (NeuraSync)
+
+## Version Lock
+- **FastDDS 3.4.1**, **FastCDR 2.3.0** — DO NOT change versions.
+
+## Transport & Discovery
+- Disable default transports. Manually enable `SharedMemoryTransport` and `UDPv4Transport`.
+- Force DataSharing: `DATA_SHARING_AUTO` for participants on the same chip.
+- SHM segment sizing: large enough to prevent fragmentation and `malloc` during cycles.
+
+## Zero-Copy Shared Memory
+- Orocos DDS transport MUST use true zero-copy via `data_sharing` (`DataSharingQosPolicy`).
+- DO NOT disable `data_sharing` or fall back to SHM transport with CDR serialization.
+- **Write path:** `toIDL()` (memcpy of fixed-size arrays) -> `DataWriter::write()` (atomic pointer swap). No CDR, no mutex, no mode switch.
+- All IDL types use **fixed-size arrays** (`std::array<double, N>`) to satisfy `is_plain()`.
+
+## QoS
+| Setting     | Value                      |
+|-------------|----------------------------|
+| Reliability | BEST_EFFORT                |
+| History     | KEEP_LAST, depth 1         |
+| Durability  | VOLATILE                   |
+| Publish     | SYNCHRONOUS_PUBLISH_MODE   |
+
+QoS profiles are defined in `fastdds_deployer_qos.xml`. Programmatic overrides in `DDSResourceManager` must respect XML profile settings.
+
+## DomainParticipant Isolation
+The deployer hosts two independent DDS subsystems that SHOULD use separate DomainParticipants:
+
+| Subsystem        | Mode                         | Frequency        |
+|------------------|------------------------------|------------------|
+| Orocos transport | SHM-only, data_sharing=AUTO  | 500-1000 Hz RT   |
+| nrti_server      | UDP unicast, external clients| Motion commands   |
+
+**Current state:** ALL participants run on domain 0. Domain separation requires recompiling Orocos toolchain in `base_docker_dds`.
+
+**SIGSEGV workaround:** Until domain separation is deployed, space motion commands >= 30 seconds apart. Back-to-back motions (~8s interval) crash at ~35 min.
+
+### Critical Warnings
+- DO NOT set `locators: []` in `nrti_server.yml` — Discovery Client on port 7490 needs locators.
+- DO NOT change streaming frequencies in the `.ops` file — hardware-dictated.
+- DO NOT reduce FastDDS publishing rates as a crash workaround. Fix root cause.
+
+## robot_overview.yaml
+- `orocos_ip` must be the CM4's actual IP, NOT `127.0.0.1`.
+- Always use `start.sh` to start the deployer (handles IP auto-detection).
+- Re-trigger: `start.sh --reconfigure-ip` or `FORCE_IP_CONFIG=1`.
+- `kURL` field must match `orocos_ip`. Both are updated by `start.sh`.

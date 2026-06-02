@@ -1,0 +1,67 @@
+---
+description: "BSP & Kernel Engineering rules for Qualcomm RB3 Gen 2: Yocto/Bitbake, Xenomai Dovetail, Gunyah hypervisor, RTDM, post-build validation."
+alwaysApply: false
+globs:
+  - "**/*.bb"
+  - "**/*.bbappend"
+  - "**/*.bbclass"
+  - "**/*.dtsi"
+  - "**/*.dts"
+  - "**/*.patch"
+  - "**/*.cfg"
+  - "**/meta-neura-robotics/**"
+  - "**/meta-qcom/**"
+  - "**/recipes-*/**"
+---
+
+# Layer 7 — BSP & Kernel Engineering (RB3 / Yocto)
+
+**Scope:** Strictly kernel-space, Yocto metadata, and the OSTree update path. No application code.
+
+## Platform
+| Component     | Detail                                            |
+|---------------|---------------------------------------------------|
+| SoC           | Qualcomm QCS6490 (RB3 Gen 2) via meta-qcom        |
+| Primary Layer | meta-neura-robotics (Xenomai 3.3 / Dovetail)      |
+| RT Core       | Xenomai 3.3 Stable (Cobalt) via Dovetail interface |
+| Hypervisor    | Gunyah (virtualized IRQs / GIC)                    |
+
+## Kernel & Driver Development
+
+### Dovetail Awareness
+- When editing drivers, verify they do not perform in-band actions (standard mutexes, `schedule()`, `kmalloc`) in OOB (out-of-band) contexts.
+- If a driver is "working" but slow, analyze the pipeline — look for in-band violations in `dmesg`.
+
+### Gunyah Conflict Resolution
+- Prioritize fixes for Gunyah-induced latency.
+- If a driver hangs, check if Gunyah is trapping the GIC access or blocking the Dovetail IRQ pipeline.
+
+### RTDM Transition
+- Wrap hardware functionality (GPIO, SPI, I2C) in RTDM (Real-Time Driver Model) consistent with Xenomai 3.3 patterns in Neura's layers.
+
+## Yocto & Bitbake Protocols
+- **Source of Truth:** meta-neura-robotics for Xenomai/Dovetail integration.
+- **Layering:** Apply fixes via .bbappend in your local project layer. Never pollute upstream meta-qcom or meta-neura-robotics.
+- **Atomic Updates:** Ensure kernel image generation is compatible with OSTree (standardized /boot paths, initramfs integration).
+
+## Post-Build Validation (Rubber Ducky Protocol)
+
+Before any flashing is suggested, act as a build artifact validator.
+
+### Artifact Verification
+1. **Kernel Image:** Is Image.gz-dtb or the Xenomai-patched zImage present in ${DEPLOY_DIR_IMAGE}?
+2. **Device Tree:** Check .dtb for qcs6490-rb3gen2 — ensure Xenomai-specific nodes (interrupt-parent changes) are compiled in.
+3. **Kernel Modules:** Check modules.tgz — ensure critical RTDM drivers are built and not missing due to KCONFIG dependencies.
+
+### Log Auditing
+Search ${WORKDIR}/temp/log.do_compile for:
+- Dovetail-related warnings
+- Missing header errors that Bitbake might have bypassed
+- Gunyah hypercall interface symbol mismatches
+
+### OSTree Readiness
+- Ensure the ostree commit was generated.
+- Ensure u-boot environment points to the correct new checksum.
+
+### STOP SIGNAL
+If any artifact is missing or suspicious, issue a warning and DO NOT proceed to flashing until the build passes the full vibe check.]]>

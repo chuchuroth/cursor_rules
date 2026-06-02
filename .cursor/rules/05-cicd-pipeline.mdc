@@ -1,0 +1,61 @@
+---
+description: "CI/CD & cross-compilation pipeline rules: Ubuntu 18.04, ARM64 toolchain, Docker, dependency management, agent workflow."
+alwaysApply: false
+globs:
+  - "**/Dockerfile*"
+  - "**/.gitlab-ci.yml"
+  - "**/.github/workflows/**"
+  - "**/toolchain*.cmake"
+  - "**/arm64*"
+  - "**/deploy-manifest.json"
+  - "**/repos.json"
+  - "**/scripts/**"
+---
+
+# Layer 5 — CI/CD & Cross-Compilation Pipeline
+
+## Infrastructure
+- **Base OS:** Ubuntu 18.04 (Bionic) — strictly. Do not suggest newer distros.
+- **Cross-Compilation:** Native cross-compile on x86_64 using `aarch64-linux-gnu-` toolchain.
+- **No Emulated Builds:** QEMU only for running individual cross-compiled unit tests.
+
+## Dependency Management (Debian-First Rule)
+Zero source compiles — if a dependency exists as an Ubuntu 18.04 debian package, install via `apt-get install <pkg>:arm64`.
+
+Every Dockerfile / CI script must include multiarch setup:
+
+    dpkg --add-architecture arm64
+    echo "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports bionic main restricted universe multiverse" >> /etc/apt/sources.list
+    apt-get update
+    apt-get install -y crossbuild-essential-arm64
+
+Never `git clone && make install` unless it is an internal repo or missing from `ports.ubuntu.com`.
+
+## CMake Cross-Compilation
+- NEVER modify `CMakeLists.txt` to fix cross-compilation issues.
+- Use a dedicated `arm64.toolchain.cmake` passed via `-DCMAKE_TOOLCHAIN_FILE`.
+- `CMAKE_FIND_ROOT_PATH_MODE_PACKAGE = ONLY` (prevent linking against x86 host libs).
+- `PKG_CONFIG_LIBDIR=/usr/lib/aarch64-linux-gnu/pkgconfig`
+
+## Performance Optimization
+- **Caching:** Use cached builds for everything — build files, Docker layers, apt lists.
+- Local apt-mirror or CI cache for `/var/lib/apt/lists` (~2 min savings per build).
+- **Linker:** `lld` or `gold` (`-fuse-ld=lld`) for large binaries.
+- **Build cores:** Always use 75% of available cores.
+- **Output:** Build Debian packages for all compiled projects; install via `.deb` on target.
+
+## Agent Workflow & Orchestration
+- NEVER work on `devel`. Always create/switch to a feature branch (feature/... or fix/...).
+- **Parallel Agents:**
+  - Agent 1 (Docker): Maintain Dockerfile, ensure :arm64 packages are correctly layered.
+  - Agent 2 (Pipeline): Manage CI workflows. Optimize for caching /var/cache/apt.
+  - Agent 3 (Toolchain): Fine-tune compiler flags and sysroot paths without changing source.
+- **Cross-repo awareness:** When adding a dependency to Repo A, check if Repo B needs the :arm64 dev-package added.
+- NEVER sleep > 5 seconds waiting for command output. Poll in 1-5 second intervals.
+
+## Binary Patching Policy
+- Acceptable as emergency hotfixes on CM4 but MUST be accompanied by a source-level fix.
+- Document in TROUBLESHOOTING.md: exact file, offset, old bytes, new bytes, source-level equivalent.
+
+## FastDDS Context (Version Lock)
+- FastDDS 3.4.1, FastCDR 2.3.0 — DO NOT change. See Layer 2 for full DDS rules.

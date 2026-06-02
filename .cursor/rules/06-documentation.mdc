@@ -1,0 +1,55 @@
+---
+description: "Documentation and process rules: code docs, repo docs, changelog, documentation sync, pre-push checklist."
+alwaysApply: true
+globs: []
+---
+
+# Layer 6 — Documentation & Process
+
+## Code Documentation
+- **C++:** Doxygen comments on all public interfaces.
+- **Python:** Google-style docstrings.
+- **Content:** Algorithm description (inputs, outputs, convergence, stability), coordinate frames,
+  reference conventions, units, computational complexity, numerical precision notes,
+  references to known algorithms (DDP, PPO, CHOMP, SQP).
+
+## Repo Documentation — Update on Every Change
+| File                  | What to update                                                  |
+|-----------------------|-----------------------------------------------------------------|
+| README.md             | Command reference, usage examples, workflows, deployment        |
+| ARCHITECTURE.md       | System design, file reference, data flow, package branches      |
+| TROUBLESHOOTING.md    | Every fixed error: exact message, root cause, fix, verification |
+| deploy-manifest.json  | New packages/libraries added to the deploy image                |
+| repos.json            | Package additions/removals or branch changes                    |
+
+**Commit rule:** Documentation updates in the same commit as the feature, not separate.
+
+## Changelog (CHANGELOG.md)
+Update on every commit under [Unreleased]:
+
+| Category   | Use for                          |
+|------------|----------------------------------|
+| Added      | New features or capabilities     |
+| Changed    | Changes in existing functionality|
+| Deprecated | Features to be removed in future |
+| Removed    | Features removed in this release |
+| Fixed      | Bug fixes                        |
+| Security   | Security-related fixes           |
+
+Release process: Move [Unreleased] to new version section with date, update comparison links, commit, then tag.
+
+## Documentation Sync Rules
+- **repos.json:** README.md packages table + ARCHITECTURE.md Section 4.1 must match exactly.
+- **Dockerfile.deps:** Update README.md build architecture + ARCHITECTURE.md Sections 3.1, 3.2, 8.
+- **Dockerfile.cross:** Update README.md packages table + ARCHITECTURE.md Section 3.4 + deploy-manifest.json.
+- **Dockerfile.deploy:** Update deploy-manifest.json + README.md runtime symlinks + ARCHITECTURE.md Section 6.4.
+- **deploy-manifest.json:** CI verifies via verify-deploy-image.sh — every ln, COPY, mkdir must have a matching entry.
+- **Symlink Safety:** Always `rm -rf <path> && ln -sfn` (not `ln -sf`) to avoid silent directory nesting.
+
+## Pre-Push Checklist
+1. Does repos.json match the branch tables in README.md and ARCHITECTURE.md?
+2. Do the Dockerfile descriptions match what the Dockerfiles actually do?
+3. Are CI variables documented?
+4. Is CHANGELOG.md updated under [Unreleased]?
+5. Does every symlink/file/dir in Dockerfiles have a matching entry in deploy-manifest.json?
+6. Were any errors fixed? Is TROUBLESHOOTING.md updated?

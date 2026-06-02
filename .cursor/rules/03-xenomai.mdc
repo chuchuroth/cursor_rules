@@ -1,0 +1,54 @@
+---
+description: "Xenomai 3.3 Cobalt primary mode rules: zero-system-call, mode switch detection, RT memory, synchronization, deferred logging."
+alwaysApply: false
+globs:
+  - "**/xenomai/**"
+  - "**/cobalt/**"
+  - "**/rtdm/**"
+  - "**/*_rt.*"
+  - "**/*_realtime*"
+  - "**/xddp*"
+  - "**/*.ops"
+---
+
+# Layer 3 — Xenomai Primary Mode
+
+## The Zero-System-Call Rule
+- Avoid standard Linux interaction to prevent Mode Switches.
+- **Forbidden:** standard `read`, `write`, `open`, `close` on non-RT file descriptors.
+- Every RT thread must be **shadowed** by the Cobalt scheduler.
+- **Linker Wrapping:** Use `--wrap` flags to redirect POSIX calls to Cobalt equivalents.
+
+## Mode Switch Detection (SIGDEBUG)
+- Enable `PTHREAD_WARNSW` at the entry of every RT task.
+- Catch mode switches via `SIGDEBUG` handler.
+
+## Real-Time Memory Management
+- **Strict prohibition** of `malloc` / `free` / `new` / `delete` in Primary Mode.
+- `mlockall` at beginning of `main`.
+- **Stack Prefaulting:** Initialize a large buffer on the stack and write to it before the loop starts.
+
+## RT-Safe Synchronization
+| Pattern     | Use Case      | Notes                      |
+|-------------|---------------|----------------------------|
+| XDDP        | RT to Non-RT  | Cross-Domain Data Pipe     |
+| IDDP / BUFP | RT to RT      | Avoids priority inversion  |
+| Mutex        | Any           | Always PTHREAD_PRIO_INHERIT|
+
+## Dovetail Interface
+Dovetail splits the kernel into in-band (Linux) and out-of-band (Cobalt) execution stages.
+- **Never** perform in-band actions (standard mutexes, `schedule()`, `kmalloc`) in OOB contexts.
+- See **Layer 7** for Dovetail-specific kernel/driver rules on the RB3 platform.
+
+## Real-Time Logging (Deferred Pattern)
+
+### Producer (Hot Path)
+- Writes raw binary data into a pre-allocated Lock-Free SPSC Queue.
+- No formatting — log binary data or POD structs only.
+- Non-blocking `try_push()`; drop logs if queue is full (Logging Sentinel).
+
+### Consumer (Non-RT Thread)
+- Polls the queue and handles string formatting and I/O.
+
+### Compile-Time Filters
+- Strip trace logs from production builds using macros.
