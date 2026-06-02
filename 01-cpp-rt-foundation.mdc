@@ -1,0 +1,63 @@
+---
+description: "Core C++ and real-time foundation: memory management, threading, Eigen, type safety, naming conventions, build system."
+alwaysApply: true
+globs: []
+---
+
+# Layer 1 — Core C++ & Real-Time Foundation
+
+## Standards
+- **Language:** C++20 (default), C++17 minimum.
+- **Style Guides:** Google C++ Style Guide, ROS2 C++ Style Guide.
+- **Compiler Warnings:** `-Wall -Wextra -Wpedantic -Werror`
+
+## Naming Conventions
+| Element                    | Convention           | Example              |
+|----------------------------|----------------------|----------------------|
+| Types (class/struct/enum)  | PascalCase           | MyClass, MyStruct    |
+| Functions                  | camelCase            | calculateTotal()     |
+| Variables and params       | snake_case           | local_variable       |
+| Private/protected members  | trailing underscore  | member_variable_     |
+| Constants                  | UPPER_SNAKE_CASE     | MAX_BUFFER_SIZE      |
+
+## Memory Management
+- `constexpr` / `constinit` everywhere: all mathematical constants and static configs.
+- **The Initialization Boundary:** limit `new` to the setup phase. Zero dynamic allocation in the control loop.
+- Pre-allocate shared memory: `std::array` or `std::span` for fixed buffers. Avoid `std::vector` re-allocations.
+- RAII for everything: threads, shared memory, file handles — ensure safe states during crashes.
+- Prefer smart pointers (`std::unique_ptr`, `std::shared_ptr`) and `std::span` / `Eigen::Ref` over raw arrays.
+
+### Forbidden in Hot Path
+- `malloc` / `free` / `new` / `delete`
+- `std::vector::push_back` (unless reserved)
+- `std::string` construction
+- Any syscall that may block
+
+## Type Safety & Error Handling
+- Use RAII, `constexpr`, `noexcept`, and strong type aliases.
+- Prefer `std::expected` over exceptions for deterministic error handling.
+- Use `assert()` or `gsl::expect()` for programmer errors (hard stops in dev).
+- Use a monotonically increasing numerical hierarchy for error values.
+
+## Threading & Hardware Optimization
+- **Core Pinning:** Lock high-priority threads to specific physical cores to eliminate jitter.
+- **Memory Locking:** `mlockall(MCL_CURRENT | MCL_FUTURE)` at the start of `main`.
+- **False Sharing Prevention:** `alignas(64)` on shared data structures.
+- **Memory Barriers:** Prefer relaxed or acquire/release semantics; avoid `seq_cst` on ARM.
+- **Stack Prefaulting:** Allocate and touch a large stack buffer before entering the RT loop.
+
+## Eigen Rules
+- Fixed-size matrices only: `Eigen::Matrix<double, N, M>`. No dynamic-size in the hot path.
+- Pass by `const Eigen::Ref<const ...>&` to leverage SIMD and avoid copies.
+- Link Eigen with BLAS/LAPACK backend when matrix sizes exceed ~16x16.
+
+## Testing
+- **Frameworks:** GTest or Catch2 for unit tests; benchmark markers for latency profiling.
+- Every control algorithm must have a deterministic unit test.
+- Include performance benchmarks for hot-path functions.
+
+## Build System
+- CMake >= 3.20. Integrations: Eigen, CUDA (when applicable), pybind11.
+- Prefer `lld` or `gold` linker (`-fuse-ld=lld`) for large binaries.
+- Always use 75% of available cores for parallel builds.
+- Build Debian packages for all compiled projects; install via `.deb` on target.
